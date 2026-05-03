@@ -1,0 +1,505 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Perlinscape - Generative Sound Designer</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600&family=JetBrains+Mono&display=swap');
+        
+        body {
+            background-color: #0f172a;
+            color: #f8fafc;
+            font-family: 'Inter', sans-serif;
+        }
+
+        .glass-panel {
+            background: rgba(30, 41, 59, 0.7);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        input[type=range] {
+            height: 6px;
+            -webkit-appearance: none;
+            background: #334155;
+            border-radius: 10px;
+        }
+
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 18px;
+            width: 18px;
+            border-radius: 50%;
+            background: #38bdf8;
+            cursor: pointer;
+            box-shadow: 0 0 10px rgba(56, 189, 248, 0.5);
+        }
+
+        .visualizer-container {
+            height: 120px;
+            background: #020617;
+            border-radius: 8px;
+            overflow: hidden;
+            position: relative;
+        }
+
+        .recording-pulse {
+            animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.3; }
+        }
+    </style>
+</head>
+<body class="min-h-screen p-4 md:p-8 flex flex-col items-center">
+
+    <header class="w-full max-w-4xl mb-8">
+        <h1 class="text-4xl font-light tracking-tighter text-sky-400 mb-2">PERLIN<span class="font-bold">SCAPE</span></h1>
+        <p class="text-slate-400">Organic soundscapes driven by 1D Perlin noise.</p>
+    </header>
+
+    <main class="w-full max-w-4xl grid grid-cols-1 md:grid-cols-3 gap-6">
+        
+        <!-- Left Column: Visualization & Controls -->
+        <div class="md:col-span-2 space-y-6">
+            <div class="glass-panel p-6 rounded-2xl shadow-xl">
+                <div class="flex items-center justify-between mb-4">
+                    <h2 class="text-sm font-semibold uppercase tracking-widest text-slate-400">Noise Evolution</h2>
+                    <span id="noise-val-display" class="font-mono text-xs text-sky-400">0.000</span>
+                </div>
+                <div class="visualizer-container mb-6">
+                    <canvas id="noiseCanvas" class="w-full h-full"></canvas>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+                    <div class="space-y-4">
+                        <label class="block">
+                            <div class="flex justify-between text-xs mb-2">
+                                <span>TURBULENCE (SPEED)</span>
+                                <span id="val-speed">0.01</span>
+                            </div>
+                            <input type="range" id="param-speed" class="w-full" min="0.001" max="0.1" step="0.001" value="0.01">
+                        </label>
+                        
+                        <label class="block">
+                            <div class="flex justify-between text-xs mb-2">
+                                <span>SMOOTHNESS (SCALE)</span>
+                                <span id="val-scale">0.02</span>
+                            </div>
+                            <input type="range" id="param-scale" class="w-full" min="0.001" max="0.1" step="0.001" value="0.02">
+                        </label>
+
+                        <label class="block">
+                            <div class="flex justify-between text-xs mb-2">
+                                <span>OCTAVES</span>
+                                <span id="val-octaves">2</span>
+                            </div>
+                            <input type="range" id="param-octaves" class="w-full" min="1" max="4" step="1" value="2">
+                        </label>
+                    </div>
+
+                    <div class="space-y-4">
+                        <label class="block">
+                            <div class="flex justify-between text-xs mb-2">
+                                <span>BRIGHTNESS (FILTER)</span>
+                                <span id="val-filter">1200Hz</span>
+                            </div>
+                            <input type="range" id="param-filter" class="w-full" min="100" max="8000" step="10" value="1200">
+                        </label>
+
+                        <label class="block">
+                            <div class="flex justify-between text-xs mb-2">
+                                <span>RESONANCE</span>
+                                <span id="val-res">5</span>
+                            </div>
+                            <input type="range" id="param-res" class="w-full" min="0" max="20" step="0.1" value="5">
+                        </label>
+
+                        <label class="block">
+                            <div class="flex justify-between text-xs mb-2">
+                                <span>DRONE VOLUME</span>
+                                <span id="val-gain">50%</span>
+                            </div>
+                            <input type="range" id="param-gain" class="w-full" min="0" max="1" step="0.01" value="0.5">
+                        </label>
+                    </div>
+                </div>
+            </div>
+
+            <div class="flex gap-4">
+                <button id="playBtn" class="flex-1 bg-sky-500 hover:bg-sky-400 text-white font-bold py-4 px-6 rounded-xl transition-all flex items-center justify-center gap-2">
+                    <svg id="playIcon" class="w-6 h-6" fill="currentColor" viewBox="0 0 20 20"><path d="M6.3 2.841A1.5 1.5 0 004 4.11V15.89a1.5 1.5 0 002.3 1.269l9.344-5.89a1.5 1.5 0 000-2.538L6.3 2.841z"></path></svg>
+                    <span>START AUDIO</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Right Column: Export Settings -->
+        <div class="space-y-6">
+            <div class="glass-panel p-6 rounded-2xl">
+                <h2 class="text-sm font-semibold uppercase tracking-widest text-slate-400 mb-6 flex items-center gap-2">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+                    Export to Clip
+                </h2>
+                
+                <div class="space-y-6">
+                    <label class="block">
+                        <div class="flex justify-between text-xs mb-2">
+                            <span>DURATION</span>
+                            <span id="val-duration">1 Minute</span>
+                        </div>
+                        <select id="export-duration" class="w-full bg-slate-800 border border-slate-700 rounded-lg p-2 text-sm outline-none focus:border-sky-500">
+                            <option value="60">1 Minute</option>
+                            <option value="120">2 Minutes</option>
+                            <option value="180">3 Minutes</option>
+                            <option value="300">5 Minutes</option>
+                        </select>
+                    </label>
+
+                    <button id="exportBtn" class="w-full bg-slate-700 hover:bg-slate-600 text-white font-semibold py-3 rounded-xl transition-all disabled:opacity-50 disabled:cursor-not-allowed">
+                        GENERATE .WAV CLIP
+                    </button>
+
+                    <div id="status-area" class="hidden text-center">
+                        <div class="w-full bg-slate-800 rounded-full h-1.5 mb-2">
+                            <div id="progress-bar" class="bg-sky-500 h-1.5 rounded-full" style="width: 0%"></div>
+                        </div>
+                        <p id="status-msg" class="text-[10px] text-slate-500 italic">Rendering audio buffer...</p>
+                    </div>
+                </div>
+
+                <div class="mt-8 pt-6 border-t border-slate-800">
+                    <h3 class="text-[10px] text-slate-500 uppercase tracking-tighter mb-2">About Perlinscape</h3>
+                    <p class="text-xs text-slate-400 leading-relaxed">
+                        Uses fractal Brownian motion noise to modulate high-order Butterworth filters. Export generates a high-quality 44.1kHz WAV file using an offline rendering engine.
+                    </p>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        /**
+         * PERLIN NOISE ENGINE (Simple 1D Gradient Noise)
+         */
+        const Perlin = (() => {
+            const permutation = new Uint8Array(512);
+            const p = new Uint8Array(256);
+            for (let i = 0; i < 256; i++) p[i] = i;
+            for (let i = 255; i > 0; i--) {
+                const r = Math.floor(Math.random() * (i + 1));
+                [p[i], p[r]] = [p[r], p[i]];
+            }
+            for (let i = 0; i < 512; i++) permutation[i] = p[i & 255];
+
+            function fade(t) { return t * t * t * (t * (t * 6 - 15) + 10); }
+            function lerp(t, a, b) { return a + t * (b - a); }
+            function grad(hash, x) { return (hash & 1) === 0 ? x : -x; }
+
+            return {
+                noise(x) {
+                    const X = Math.floor(x) & 255;
+                    x -= Math.floor(x);
+                    const u = fade(x);
+                    return lerp(u, grad(permutation[X], x), grad(permutation[X + 1], x - 1)) * 2;
+                }
+            }
+        })();
+
+        // --- APP STATE ---
+        let audioCtx, masterGain, filter, lfo, noiseOsc;
+        let isPlaying = false;
+        let time = 0;
+        let noiseHistory = new Array(200).fill(0);
+
+        const canvas = document.getElementById('noiseCanvas');
+        const ctx = canvas.getContext('2d');
+        const playBtn = document.getElementById('playBtn');
+        const exportBtn = document.getElementById('exportBtn');
+        const statusArea = document.getElementById('status-area');
+        const progressBar = document.getElementById('progress-bar');
+
+        const params = {
+            speed: 0.01,
+            scale: 0.02,
+            octaves: 2,
+            filter: 1200,
+            res: 5,
+            gain: 0.5
+        };
+
+        // --- UI UPDATES ---
+        function updateUIValues() {
+            document.getElementById('val-speed').textContent = params.speed;
+            document.getElementById('val-scale').textContent = params.scale;
+            document.getElementById('val-octaves').textContent = params.octaves;
+            document.getElementById('val-filter').textContent = params.filter + 'Hz';
+            document.getElementById('val-res').textContent = params.res;
+            document.getElementById('val-gain').textContent = Math.round(params.gain * 100) + '%';
+        }
+
+        // --- AUDIO ENGINE ---
+        function initAudio() {
+            audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            
+            masterGain = audioCtx.createGain();
+            masterGain.gain.setValueAtTime(0, audioCtx.currentTime);
+            masterGain.connect(audioCtx.destination);
+
+            filter = audioCtx.createBiquadFilter();
+            filter.type = 'lowpass';
+            filter.frequency.value = params.filter;
+            filter.Q.value = params.res;
+            filter.connect(masterGain);
+
+            // Generate "Brown" Noise using script processor or oscillators
+            // We'll use 3 dense oscillators with different detunes for a lush drone
+            const oscTypes = ['sawtooth', 'square', 'triangle'];
+            for(let i=0; i<3; i++) {
+                const osc = audioCtx.createOscillator();
+                const oGain = audioCtx.createGain();
+                osc.type = oscTypes[i];
+                osc.frequency.setValueAtTime(55 * (i + 1), audioCtx.currentTime);
+                osc.detune.setValueAtTime(Math.random() * 20 - 10, audioCtx.currentTime);
+                oGain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+                osc.connect(oGain);
+                oGain.connect(filter);
+                osc.start();
+            }
+
+            // White noise component for wind
+            const bufferSize = 2 * audioCtx.sampleRate;
+            const noiseBuffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+            const output = noiseBuffer.getChannelData(0);
+            for (let i = 0; i < bufferSize; i++) {
+                output[i] = Math.random() * 2 - 1;
+            }
+            const whiteNoise = audioCtx.createBufferSource();
+            whiteNoise.buffer = noiseBuffer;
+            whiteNoise.loop = true;
+            const wGain = audioCtx.createGain();
+            wGain.gain.value = 0.4;
+            whiteNoise.connect(wGain);
+            wGain.connect(filter);
+            whiteNoise.start();
+
+            renderFrame();
+        }
+
+        function getFractalNoise(x) {
+            let v = 0;
+            let amp = 1;
+            let freq = params.scale;
+            for(let i=0; i<params.octaves; i++) {
+                v += Perlin.noise(x * freq) * amp;
+                amp *= 0.5;
+                freq *= 2.1;
+            }
+            return v;
+        }
+
+        function renderFrame() {
+            if (!isPlaying) return;
+
+            time += params.speed;
+            const noiseVal = getFractalNoise(time);
+            
+            // Map noise to filter frequency
+            // Normal range of getFractalNoise is approx -1.5 to 1.5
+            const mod = (noiseVal + 1.5) / 3; 
+            const targetFreq = params.filter * (0.2 + (mod * 1.8));
+            
+            filter.frequency.setTargetAtTime(Math.max(20, targetFreq), audioCtx.currentTime, 0.05);
+            filter.Q.setTargetAtTime(params.res, audioCtx.currentTime, 0.1);
+            masterGain.gain.setTargetAtTime(params.gain, audioCtx.currentTime, 0.1);
+
+            document.getElementById('noise-val-display').textContent = noiseVal.toFixed(3);
+            
+            // Visualizer
+            noiseHistory.push(noiseVal);
+            if (noiseHistory.length > canvas.width) noiseHistory.shift();
+            drawNoise();
+
+            requestAnimationFrame(renderFrame);
+        }
+
+        function drawNoise() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.beginPath();
+            ctx.strokeStyle = '#38bdf8';
+            ctx.lineWidth = 2;
+            
+            for (let i = 0; i < noiseHistory.length; i++) {
+                const x = i;
+                const y = (canvas.height / 2) - (noiseHistory[i] * 30);
+                if (i === 0) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+            }
+            ctx.stroke();
+
+            // Gradient fill
+            ctx.lineTo(noiseHistory.length - 1, canvas.height);
+            ctx.lineTo(0, canvas.height);
+            ctx.fillStyle = 'rgba(56, 189, 248, 0.1)';
+            ctx.fill();
+        }
+
+        // --- EXPORT LOGIC ---
+        async function exportAudio() {
+            const duration = parseInt(document.getElementById('export-duration').value);
+            const sampleRate = 44100;
+            const offlineCtx = new OfflineAudioContext(2, sampleRate * duration, sampleRate);
+
+            // Recreate node graph in offline context
+            const offlineGain = offlineCtx.createGain();
+            offlineGain.connect(offlineCtx.destination);
+            
+            const offlineFilter = offlineCtx.createBiquadFilter();
+            offlineFilter.type = 'lowpass';
+            offlineFilter.Q.value = params.res;
+            offlineFilter.connect(offlineGain);
+
+            // Oscillators
+            const types = ['sawtooth', 'square', 'triangle'];
+            types.forEach((t, i) => {
+                const osc = offlineCtx.createOscillator();
+                const g = offlineCtx.createGain();
+                osc.type = t;
+                osc.frequency.setValueAtTime(55 * (i + 1), 0);
+                osc.detune.setValueAtTime(Math.random() * 20 - 10, 0);
+                g.gain.setValueAtTime(0.1, 0);
+                osc.connect(g);
+                g.connect(offlineFilter);
+                osc.start();
+            });
+
+            // White noise
+            const bufferSize = 2 * sampleRate;
+            const noiseBuffer = offlineCtx.createBuffer(1, bufferSize, sampleRate);
+            const output = noiseBuffer.getChannelData(0);
+            for (let i = 0; i < bufferSize; i++) output[i] = Math.random() * 2 - 1;
+            const whiteNoise = offlineCtx.createBufferSource();
+            whiteNoise.buffer = noiseBuffer;
+            whiteNoise.loop = true;
+            const wGain = offlineCtx.createGain();
+            wGain.gain.value = 0.4;
+            whiteNoise.connect(wGain);
+            wGain.connect(offlineFilter);
+            whiteNoise.start();
+
+            // Automation for the offline rendering
+            let offlineTime = time; // Start from current play time
+            const steps = duration * 20; // 20 updates per second
+            for (let i = 0; i < steps; i++) {
+                const renderTime = (i / steps) * duration;
+                const n = getFractalNoise(offlineTime);
+                const mod = (n + 1.5) / 3;
+                const freq = params.filter * (0.2 + (mod * 1.8));
+                
+                offlineFilter.frequency.setValueAtTime(Math.max(20, freq), renderTime);
+                offlineGain.gain.setValueAtTime(params.gain, renderTime);
+                
+                offlineTime += params.speed * (sampleRate / 60) / 100; // rough approximation of evolution
+            }
+
+            statusArea.classList.remove('hidden');
+            exportBtn.disabled = true;
+
+            const renderedBuffer = await offlineCtx.startRendering();
+            const wavBlob = audioBufferToWav(renderedBuffer);
+            const url = URL.createObjectURL(wavBlob);
+            
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `perlinscape-${Date.now()}.wav`;
+            a.click();
+
+            statusArea.classList.add('hidden');
+            exportBtn.disabled = false;
+        }
+
+        // Helper to convert AudioBuffer to WAV
+        function audioBufferToWav(buffer) {
+            const numOfChan = buffer.numberOfChannels;
+            const length = buffer.length * numOfChan * 2 + 44;
+            const bufferArr = new ArrayBuffer(length);
+            const view = new DataView(bufferArr);
+            const channels = [];
+            let offset = 0;
+            let pos = 0;
+
+            function setUint32(data) { view.setUint32(pos, data, true); pos += 4; }
+            function setUint16(data) { view.setUint16(pos, data, true); pos += 2; }
+
+            setUint32(0x46464952); // "RIFF"
+            setUint32(length - 8);
+            setUint32(0x45564157); // "WAVE"
+            setUint32(0x20746d66); // "fmt "
+            setUint32(16);
+            setUint16(1); // PCM 
+            setUint16(numOfChan);
+            setUint32(buffer.sampleRate);
+            setUint32(buffer.sampleRate * 2 * numOfChan);
+            setUint16(numOfChan * 2);
+            setUint16(16);
+            setUint32(0x61746164); // "data"
+            setUint32(length - pos - 4);
+
+            for (let i = 0; i < buffer.numberOfChannels; i++) channels.push(buffer.getChannelData(i));
+
+            while (pos < length) {
+                for (let i = 0; i < numOfChan; i++) {
+                    let sample = Math.max(-1, Math.min(1, channels[i][offset]));
+                    sample = (sample < 0 ? sample * 0x8000 : sample * 0x7FFF);
+                    view.setInt16(pos, sample, true);
+                    pos += 2;
+                }
+                offset++;
+            }
+            return new Blob([bufferArr], { type: 'audio/wav' });
+        }
+
+        // --- EVENT LISTENERS ---
+        playBtn.addEventListener('click', () => {
+            if (!audioCtx) initAudio();
+            
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            
+            isPlaying = !isPlaying;
+            if (isPlaying) {
+                renderFrame();
+                playBtn.classList.replace('bg-sky-500', 'bg-rose-500');
+                playBtn.innerHTML = `<svg class="w-6 h-6" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zM7 8a1 1 0 012 0v4a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v4a1 1 0 102 0V8a1 1 0 00-1-1z" clip-rule="evenodd"></path></svg> <span>STOP AUDIO</span>`;
+            } else {
+                masterGain.gain.setTargetAtTime(0, audioCtx.currentTime, 0.1);
+                playBtn.classList.replace('bg-rose-500', 'bg-sky-500');
+                playBtn.innerHTML = `<svg class="w-6 h-6" fill="currentColor" viewBox="0 0 20 20"><path d="M6.3 2.841A1.5 1.5 0 004 4.11V15.89a1.5 1.5 0 002.3 1.269l9.344-5.89a1.5 1.5 0 000-2.538L6.3 2.841z"></path></svg> <span>START AUDIO</span>`;
+            }
+        });
+
+        exportBtn.addEventListener('click', exportAudio);
+
+        document.getElementById('param-speed').addEventListener('input', e => { params.speed = parseFloat(e.target.value); updateUIValues(); });
+        document.getElementById('param-scale').addEventListener('input', e => { params.scale = parseFloat(e.target.value); updateUIValues(); });
+        document.getElementById('param-octaves').addEventListener('input', e => { params.octaves = parseInt(e.target.value); updateUIValues(); });
+        document.getElementById('param-filter').addEventListener('input', e => { params.filter = parseInt(e.target.value); updateUIValues(); });
+        document.getElementById('param-res').addEventListener('input', e => { params.res = parseFloat(e.target.value); updateUIValues(); });
+        document.getElementById('param-gain').addEventListener('input', e => { params.gain = parseFloat(e.target.value); updateUIValues(); });
+
+        // Handle canvas sizing
+        window.addEventListener('resize', () => {
+            canvas.width = canvas.parentElement.clientWidth;
+            canvas.height = canvas.parentElement.clientHeight;
+        });
+        
+        // Init
+        canvas.width = canvas.parentElement.clientWidth;
+        canvas.height = canvas.parentElement.clientHeight;
+        updateUIValues();
+    </script>
+</body>
+</html>
